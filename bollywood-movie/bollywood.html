@@ -141,8 +141,7 @@ body.idle #bar{opacity:0;transform:translate(-50%,8vh);pointer-events:none}
 
 <div id="setup">
  <h1>🎄 Setup — Bollywood Nahi Dekha Toh Kya Dekha</h1>
- <p>Make a folder <code>resources</code> next to this file with three sub-folders: <code>level 1</code> (screenshots), <code>level 2</code> (audio) and <code>level 3</code> (scene images or videos). Name files <code>1-Sholay.jpg</code>, <code>2-Don.mp3</code>, <code>3-Mogambo khush hua.jpg</code> — the number is the order, the rest is the answer. For dialogue with punctuation (? : etc.) add a text file with the same number, e.g. <code>3.txt</code>: first line = answer, second line = movie name (optional).<br>
- <b>First time:</b> click <b>Pick resources folder</b> (Chrome or Edge) and choose it. The browser remembers it, so next time the quiz loads on its own (if asked, choose “Allow on every visit”).</p>
+ <p>The bundled quiz automatically loads the files in <code>resource/level 1</code>, <code>resource/level 2</code> and <code>resource/level 3</code>. To use your own files, choose a folder containing level folders with files named like <code>1-Sholay.jpg</code>, <code>2-Don.mp3</code> or <code>3-Mogambo khush hua.jpg</code> — the number is the order, the rest is the answer. For dialogue with punctuation (? : etc.) add a text file with the same number, e.g. <code>3.txt</code>: first line = answer, second line = movie name (optional).</p>
  <div class="acts">
   <button class="btn go" id="pick">📂 Pick resources folder</button>
   <button class="btn" id="saved" style="display:none">🔓 Use saved folder</button>
@@ -162,6 +161,22 @@ let levels=[],orders=[],slides=[],idx=0,mode='setup',timerInt=null,sig='',media=
 
 /* ---------- read the folders (resources/level 1, level 2, level 3) ---------- */
 const IMG=/\.(jpe?g|png|webp|gif|avif)$/i,AUD=/\.(mp3|wav|m4a|ogg|aac|flac|opus)$/i,VID=/\.(mp4|webm|mov|m4v)$/i;
+const BUNDLED_FILES={
+ 1:['1-kal ho naa ho.png','2-Kaho Naa Pyaar Hain.png','3-Bunty Aur Babli.png'],
+ 2:['1-Housefull.m4a','2-All The Best.m4a','3-Phir Hera Pehri.m4a'],
+ 3:['1-Moshi Moshi Yamamota San.png','2-Aur Rupa Naha Liya.png','3-Bade Bade Desho aisi choti Choti Baatein Hoti Rehti Hai.png']
+};
+function readBundled(){
+ return Object.entries(BUNDLED_FILES).map(([level,files])=>({
+  lv:+level,
+  items:files.map(fn=>{
+   const m=fn.match(/^(\d+)\s*(?:[-_.]\s*(.*?))?\.(\w+)$/);
+   const kind=IMG.test(fn)?'image':AUD.test(fn)?'audio':VID.test(fn)?'video':null;
+   if(!m||!kind)throw new Error('Unsupported bundled media file: '+fn);
+   return{num:+m[1],title:(m[2]||'').replace(/_/g,' ').trim(),year:'',sub:'',kind,url:new URL('resource/level '+level+'/'+fn,document.baseURI).href,fn};
+  })
+ }));
+}
 const hdb=new Promise(r=>{try{const q=indexedDB.open('bwq-h',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
 async function hGet(){const d=await hdb;if(!d)return null;return new Promise(r=>{const q=d.transaction('kv').objectStore('kv').get('dir');q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)})}
 async function hSet(h){const d=await hdb;if(d)d.transaction('kv','readwrite').objectStore('kv').put(h,'dir')}
@@ -421,7 +436,8 @@ function burst(k){
    if(s&&s.sig===sig&&s.orders&&s.orders.length===levels.length&&s.idx>0){orders=s.orders;idx=s.idx;mode='show';build();$('#setup').classList.remove('on');render(1);return}}catch(e){}
   start(false);return;
  }
- $('#msg').textContent=dirHandle?'Click “Use saved folder” to continue.':'Click “Pick resources folder” once — it will be remembered.';
+ parseAll(readBundled());
+ start(false);
 })();
 </script>
 </body></html>
