@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "slideshow": {
+      "commit": "8791920a9cc9fca707577d6251be8001d50a052c",
+      "computedHash": "62852f3542fb31df2c71cdc801092001ab1c04a3cc46ca76bdb0555aab6a398c",
+      "skillPath": "skills/slideshow/SKILL.md",
+      "source": "eduardo-de-bastiani/slideshow-skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
