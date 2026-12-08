@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Leaderboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg1:#0b1f14;--bg2:#3a0a12;--gold:#f6c453;--text:#fff8ea;--card:rgba(255,255,255,.08)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:"Trebuchet MS",Verdana,sans-serif;color:var(--text);display:flex;flex-direction:column;
+ background:radial-gradient(ellipse at top,#14452a 0,var(--bg1) 45%,var(--bg2) 120%);padding:1.6vh 3vw 2vh}
+h1{text-align:center;font-size:5.2vh;letter-spacing:.3vh;color:var(--gold);text-shadow:0 0 2vh rgba(246,196,83,.5);height:8vh;line-height:8vh}
+#board{display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));grid-template-rows:repeat(var(--rows,1),minmax(0,1fr));gap:1vh 1vw;flex:1;min-height:0;margin-top:1vh}
+.row{position:relative;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6vh;padding:1vh .5vw;
+ background:var(--card);border:.25vh solid rgba(255,255,255,.12);border-radius:2vh;
+ transition:opacity .5s}
+.rank{position:absolute;top:.5vh;left:.7vw;text-align:center;font-weight:800;font-size:var(--rankfs)}
+.av{height:var(--av);width:var(--av);border-radius:50%;object-fit:cover;flex:none;border:.4vh solid var(--gold);
+ background:#2c5a3d;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:calc(var(--av)*.4)}
+.score{font-size:calc(var(--fs)*1.15);font-weight:800;color:var(--gold);font-variant-numeric:tabular-nums;text-align:center}
+.r1{background:linear-gradient(90deg,rgba(246,196,83,.45),rgba(246,196,83,.12));border-color:var(--gold)}
+.r2{background:linear-gradient(90deg,rgba(210,220,230,.35),rgba(210,220,230,.08))}
+.r3{background:linear-gradient(90deg,rgba(205,127,50,.4),rgba(205,127,50,.08))}
+.bump{animation:b .8s}@keyframes b{50%{transform:scale(1.03);box-shadow:0 0 3vh var(--gold)}}
+#msg{position:fixed;bottom:.6vh;right:1vw;font-size:1.6vh;opacity:.5}
+.snow{position:fixed;top:-5vh;color:#fff;opacity:.7;pointer-events:none;animation:f linear infinite;z-index:-1}
+@keyframes f{to{transform:translateY(110vh) translateX(4vw)}}
+#start{display:none;position:fixed;inset:0;align-items:center;justify-content:center;text-align:center;background:#0b1f14;z-index:9;padding:0 6vw;font-size:3vh;line-height:1.6}
+#start h2{color:var(--gold);font-size:7vh;margin-bottom:2vh}
+#start button{margin-top:3vh;font-size:3.5vh;padding:1.5vh 4vh;border:0;border-radius:2vh;background:var(--gold);color:#3a0a12;font-weight:800;cursor:pointer}
+#err{color:#ff9a9a;font-size:2.2vh;margin-top:2vh}
+</style></head><body>
+<h1>🎄 Leaderboard 🎄</h1>
+<div id="board"></div>
+<div id="start"><div><h2>🎄 Leaderboard 🎄</h2><p>The browser blocked automatic reading of <b>scores.ods</b>.<br>Open this with <b>Start Leaderboard</b> (in the same folder) to avoid this step,<br>or select the folder manually:</p><button id="go">Select folder &amp; start</button><p id="err"></p></div></div><div id="msg"></div>
+<script>
+const board=document.getElementById('board'),msg=document.getElementById('msg'),els=new Map(),prev=new Map();
+for(let i=0;i<30;i++){const s=document.createElement('div');s.className='snow';s.textContent='❄';
+ s.style.cssText=`left:${Math.random()*100}vw;font-size:${1+Math.random()*2}vh;animation-duration:${8+Math.random()*12}s;animation-delay:-${Math.random()*20}s`;document.body.appendChild(s)}
+const medal=r=>({1:'🥇',2:'🥈',3:'🥉'}[r]||r);
+const norm=s=>String(s).toLowerCase().replace(/[^a-z0-9]/g,'');
+/* ---- minimal zip reader (ODS is a zip) ---- */
+async function unzip(buf,want){
+ const v=new DataView(buf),u8=new Uint8Array(buf);let e=buf.byteLength-22;
+ while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;
+ if(e<0)throw new Error('not a valid .ods file');
+ let n=v.getUint16(e+10,true),p=v.getUint32(e+16,true);
+ for(;n--;){
+  const method=v.getUint16(p+10,true),csize=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),
+   xl=v.getUint16(p+30,true),cl=v.getUint16(p+32,true),lo=v.getUint32(p+42,true),
+   name=new TextDecoder().decode(u8.subarray(p+46,p+46+nl));
+  if(name===want){
+   const ds=lo+30+v.getUint16(lo+26,true)+v.getUint16(lo+28,true),data=u8.subarray(ds,ds+csize);
+   if(method===0)return new TextDecoder().decode(data);
+   const out=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+   return await new Response(out).text();}
+  p+=46+nl+xl+cl;}
+ throw new Error(want+' not found in .ods');}
+async function readOds(buf){
+ const T='urn:oasis:names:tc:opendocument:xmlns:table:1.0',O='urn:oasis:names:tc:opendocument:xmlns:office:1.0';
+ const doc=new DOMParser().parseFromString(await unzip(buf,'content.xml'),'application/xml');
+ const rows=[];
+ for(const r of doc.getElementsByTagNameNS(T,'table')[0].getElementsByTagNameNS(T,'table-row')){
+  const cells=[];
+  for(const c of r.childNodes){
+   if(c.localName!=='table-cell')continue;
+   const rep=Math.min(+(c.getAttributeNS(T,'number-columns-repeated')||1),50),vt=c.getAttributeNS(O,'value-type');
+   const val=['float','percentage','currency'].includes(vt)?parseFloat(c.getAttributeNS(O,'value')):c.textContent.trim();
+   for(let i=0;i<rep;i++)cells.push(val)}
+  if(cells.some(x=>x!==''))rows.push(cells)}
+ if(!rows.length)return[];
+ const head=rows[0].map(h=>String(h).trim().toLowerCase());
+ let ni=head.findIndex(h=>['name','player','players'].includes(h));if(ni<0)ni=0;
+ const si=head.findIndex(h=>['total','score','points','total score','total points'].includes(h));
+ const out=[];
+ for(const r of rows.slice(1)){
+  const name=String(r[ni]??'').trim();if(!name)continue;
+  let score=(si>=0&&typeof r[si]==='number')?r[si]:r.reduce((a,x,i)=>a+(i!==ni&&typeof x==='number'?x:0),0);
+  out.push({name,score:Math.round(score*100)/100});}
+ out.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
+ let rank=0;out.forEach((p,i)=>{if(i===0||p.score!==out[i-1].score)rank=i+1;p.rank=rank});
+ return out;}
+/* ---- folder access ---- */
+let dir,sig='',photoCache=new Map();
+async function photos(){
+ const map=new Map();let rd;
+ try{rd=await dir.getDirectoryHandle('resources')}catch{return map}
+ for await(const[n,h]of rd.entries()){
+  if(h.kind!=='file'||!/\.(jpe?g|png|webp|gif|avif)$/i.test(n))continue;
+  const f=await h.getFile(),key=n+f.lastModified+f.size;
+  if(!photoCache.has(key))photoCache.set(key,URL.createObjectURL(f));
+  map.set(norm(n.replace(/\.[^.]+$/,'')),photoCache.get(key));}
+ return map;}
+const xhr=u=>new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open('GET',u);x.responseType='arraybuffer';
+ x.onload=()=>(x.status===0||x.status===200)&&x.response&&x.response.byteLength?ok(x.response):no(new Error('cannot read '+u));
+ x.onerror=()=>no(new Error('browser blocked reading '+u));x.send()});
+async function load(){
+ let buf,pm=new Map();
+ if(dir){buf=await(await(await dir.getFileHandle('scores.ods')).getFile()).arrayBuffer();pm=await photos()}
+ else buf=await xhr('scores.ods?'+Date.now());
+ const players=await readOds(buf);
+ players.forEach(p=>p.photo=pm.get(norm(p.name))||null);
+ const s=JSON.stringify(players);
+ if(s!==sig){sig=s;render(players)}msg.textContent=''}
+const tick=()=>load().catch(e=>{msg.textContent='Cannot read scores.ods ('+e.message+') - showing last scores'});
+function startPolling(){setInterval(tick,3000);addEventListener('resize',()=>{sig='';tick()})}
+/* ---- rendering ---- */
+function initials(p){const d=document.createElement('div');d.className='av';
+ d.textContent=p.name.split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();return d}
+function avatar(p){
+ const srcs=p.photo?[p.photo]:dir?[]:['jpg','jpeg','png','webp','JPG','JPEG','PNG'].map(e=>'resources/'+encodeURIComponent(p.name)+'.'+e);
+ if(!srcs.length)return initials(p);
+ const i=new Image();i.className='av';i.alt=p.name;let k=0;i.onerror=()=>{k++;k<srcs.length?i.src=srcs[k]:i.replaceWith(initials(p))};i.src=srcs[0];return i}
+function render(players){
+ const n=Math.max(players.length,1),w=board.clientWidth,h=board.clientHeight;
+ const columns=Math.min(w<600?2:w<900?3:4,n),rows=Math.ceil(n/columns);
+ const rowHeight=(h-innerHeight*.01*(rows-1))/rows,columnWidth=w/columns,remaining=n%columns;
+ board.style.setProperty('--cols',columns);board.style.setProperty('--rows',rows);
+ board.style.setProperty('--fs',Math.min(rowHeight*.2,columnWidth*.11)+'px');
+ board.style.setProperty('--rankfs',Math.min(rowHeight*.16,columnWidth*.08)+'px');
+ board.style.setProperty('--av',Math.min(rowHeight*.68,columnWidth*.55)+'px');
+ const seen=new Set();
+ players.forEach((p,i)=>{
+  seen.add(p.name);let el=els.get(p.name);
+  if(!el){el=document.createElement('div');el.innerHTML='<div class="rank"></div><span class="slot"></span><div class="score"></div>';
+   el.querySelector('.slot').replaceWith(avatar(p));
+   board.appendChild(el);els.set(p.name,el)}
+  else if(p.photo&&!el.querySelector('img')){el.querySelector('.av').replaceWith(avatar(p))}
+  el.className='row'+(p.rank<=3?' r'+p.rank:'');
+  const lastRowStart=n-remaining;
+  const centeredOffset=remaining&&i>=lastRowStart?Math.floor((columns-remaining)/2):0;
+  el.style.gridRow=String(Math.floor(i/columns)+1);
+  el.style.gridColumn=remaining===1&&i===lastRowStart&&columns%2===0
+   ?`${columns/2} / span 2`:String(i%columns+centeredOffset+1);
+  el.setAttribute('aria-label',`${p.name}, rank ${p.rank}, ${p.score} points`);
+  el.querySelector('.rank').innerHTML=medal(p.rank);
+  el.querySelector('.score').textContent=p.score+' pts';
+  if(prev.has(p.name)&&prev.get(p.name)<p.score){el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump')}
+  prev.set(p.name,p.score)});
+ for(const[k,el]of els)if(!seen.has(k)){el.remove();els.delete(k)}}
+document.getElementById('go').onclick=async()=>{
+ const err=document.getElementById('err');
+ if(!window.showDirectoryPicker){err.textContent='Please use Google Chrome or Microsoft Edge.';return}
+ try{document.documentElement.requestFullscreen()}catch{}
+ try{dir=await showDirectoryPicker({mode:'read'});await dir.getFileHandle('scores.ods')}
+ catch(e){err.textContent=e.name==='NotFoundError'?'scores.ods not found in that folder.':'';dir=null;return}
+ document.getElementById('start').style.display='none';
+ try{await load()}catch(e){}startPolling()};
+load().then(startPolling,()=>{document.getElementById('start').style.display='flex'});
+</script></body></html>
