@@ -141,7 +141,7 @@ body.idle #bar{opacity:0;transform:translate(-50%,8vh);pointer-events:none}
 
 <div id="setup">
  <h1>🎄 Setup — Bollywood Nahi Dekha Toh Kya Dekha</h1>
- <p>The bundled quiz automatically loads the files in <code>resource/level 1</code>, <code>resource/level 2</code> and <code>resource/level 3</code>. To use your own files, choose a folder containing level folders with files named like <code>1-Sholay.jpg</code>, <code>2-Don.mp3</code> or <code>3-Mogambo khush hua.jpg</code> — the number is the order, the rest is the answer. For dialogue with punctuation (? : etc.) add a text file with the same number, e.g. <code>3.txt</code>: first line = answer, second line = movie name (optional).</p>
+ <p>The bundled quiz automatically loads the files in <code>resource/level 1</code>, <code>resource/level 2</code> and <code>resource/level 3</code> and <code>resource/level 4</code> (outfit pictures). To use your own files, choose a folder containing level folders with files named like <code>1-Sholay.jpg</code>, <code>2-Don.mp3</code> or <code>3-Mogambo khush hua.jpg</code> — the number is the order, the rest is the answer. For dialogue with punctuation (? : etc.) add a text file with the same number, e.g. <code>3.txt</code>: first line = answer, second line = movie name (optional).</p>
  <div class="acts">
   <button class="btn go" id="pick">📂 Pick resources folder</button>
   <button class="btn" id="saved" style="display:none">🔓 Use saved folder</button>
@@ -159,15 +159,16 @@ body.idle #bar{opacity:0;transform:translate(-50%,8vh);pointer-events:none}
 const $=s=>document.querySelector(s);
 let levels=[],orders=[],slides=[],idx=0,mode='setup',timerInt=null,sig='',media=null;
 
-/* ---------- read the folders (resources/level 1, level 2, level 3) ---------- */
+/* ---------- read the folders (resources/level 1 through level 4) ---------- */
 const IMG=/\.(jpe?g|png|webp|gif|avif)$/i,AUD=/\.(mp3|wav|m4a|ogg|aac|flac|opus)$/i,VID=/\.(mp4|webm|mov|m4v)$/i;
 const BUNDLED_FILES={
  1:['1-kal ho naa ho.png','2-Kaho Naa Pyaar Hain.png','3-Bunty Aur Babli.png'],
  2:['1-Housefull.m4a','2-All The Best.m4a','3-Phir Hera Pehri.m4a'],
- 3:['1-Moshi Moshi Yamamota San.png','2-Aur Rupa Naha Liya.png','3-Bade Bade Desho aisi choti Choti Baatein Hoti Rehti Hai.png']
+ 3:['1-Moshi Moshi Yamamota San.png','2-Aur Rupa Naha Liya.png','3-Bade Bade Desho aisi choti Choti Baatein Hoti Rehti Hai.png'],
+ 4:['1-Rab Ne Bana Di Jodi.png','2-Baji Rao Mastani.png','3-PK.png','4-Barfi.png','5-Munna Bhai Mbbs.png']
 };
 function readBundled(){
- return Object.entries(BUNDLED_FILES).map(([level,files])=>({
+ return Object.entries(BUNDLED_FILES).filter(([,files])=>files.length).map(([level,files])=>({
   lv:+level,
   items:files.map(fn=>{
    const m=fn.match(/^(\d+)\s*(?:[-_.]\s*(.*?))?\.(\w+)$/);
@@ -205,7 +206,7 @@ async function readAll(dir){
 }
 function parseAll(lv){
  levels=lv;sig=lv.map(l=>l.lv+':'+l.items.map(i=>i.fn).join('|')).join('||');
- $('#msg').textContent=lv.length?lv.map(l=>'Level '+l.lv+': '+l.items.length).join(' · '):'Nothing found. Expected folders “level 1”, “level 2”, “level 3” with files like 1-Sholay.jpg';
+ $('#msg').textContent=lv.length?lv.map(l=>'Level '+l.lv+': '+l.items.length).join(' · '):'Nothing found. Expected folders “level 1” to “level 4” with files like 1-Sholay.jpg';
  renderList();return lv.length;
 }
 function renderList(){
@@ -251,7 +252,7 @@ const mk=(h,c)=>{const e=document.createElement('div');if(c)e.className=c;if(h!=
 function letters(el,text,base=0){
  let i=base;text.split(' ').forEach(w=>{const ws=mk(null,'w');[...w].forEach(c=>{const s=document.createElement('span');s.className='ch';s.style.setProperty('--i',i++);s.textContent=c;ws.append(s)});el.append(ws);i++});
 }
-const LV={1:{e:'🎬',h:'Guess the Movie',s:'from the screenshot'},2:{e:'🎧',h:'Guess the Movie',s:'from the audio'},3:{e:'🎭',h:'Guess the Dialogue',s:'from the scene'}};
+const LV={1:{e:'🎬',h:'Guess the Movie',s:'from the screenshot'},2:{e:'🎧',h:'Guess the Movie',s:'from the audio'},3:{e:'🎭',h:'Guess the Dialogue',s:'from the scene'},4:{e:'👗',h:'Guess the Movie',s:'from the outfit'}};
 function stopMedia(){if(media){try{media.pause()}catch(e){}media=null}}
 function replay(){if(media){media.currentTime=0;media.play().catch(()=>{})}}
 function mediaView(it,ph,small){
